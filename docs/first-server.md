@@ -1,4 +1,4 @@
-# First Minecraft server (M2)
+# First Minecraft server
 
 ## Prepare the host
 
@@ -22,7 +22,8 @@ and the [official Minecraft server page](https://www.minecraft.net/en-us/downloa
 1. Start Chunkd and sign in as the local administrator.
 2. Choose **Create server**, enter a name, choose Vanilla or Paper, a release
    version and detected Java runtime, maximum memory and an unprivileged port.
-   The default game port is 25565; Chunkd rejects ports assigned to another
+   The form suggests the first unassigned port in the displayed list starting
+   at 25565; Chunkd rejects ports assigned to another
    server record. Check external processes/firewall configuration separately.
 3. Read the linked Minecraft EULA. Check acceptance only if you agree, then
    choose **Install server**. This queues an asynchronous job; it does not start
@@ -48,13 +49,18 @@ repair an interrupted promotion: preserve its contents for operator inspection.
 
 States are Installing, Stopped, Starting, Running, Stopping, Crashed, Failed and
 Unknown. Jobs are Queued, Running, Succeeded or Failed. Conflicting operations
-are refused rather than launching parallel Java processes. Player reporting,
-files and backups remain planned. Open a server’s details for
+are refused for the same server. Independent servers can run concurrently.
+Open a server’s details for
 CPU/memory/uptime, console logs and commands, and common server.properties settings.
 Stop the server before changing settings; changes apply on the next start.
 Logs retain the latest 64 KiB through process exit, until the next start or daemon
 restart. CPU and resident memory are available on Linux for owned processes only;
 the first CPU sample and unavailable values display as unavailable.
+
+**Players online** uses Minecraft's Server List Ping on `127.0.0.1` and the
+server's game port. A count of 0 means the server reported no players.
+If status is disabled, the port is unreachable over loopback, or the server
+omits the count, the panel shows **Unavailable**. Query and RCON can stay off.
 
 Normal daemon shutdown attempts to stop every owned server. After daemon failure,
 persisted active records become Unknown and cannot be started, stopped or
@@ -70,9 +76,16 @@ Automated tests exercise checksum-verified fixture downloads, native-process
 parallel-start protection, crash/forced-stop handling, job persistence and the
 authenticated OData workflow. CI also compiles a small local Java fixture into
 a JAR and verifies real JVM launch/readiness/graceful stop under the race detector.
+Two concurrent fixture JVMs exercise distinct game ports, settings, status replies,
+logs and commands while one server restarts and stops.
 It does not download/start Minecraft or consent to its EULA.
 
-Before deploying this batch for players, perform the workflow above with an
-actual Vanilla and Paper server on a disposable Linux host and join each with a
-matching game client. That live game-client check is manual and is not claimed
-by the automated fixture tests.
+Before deploying for players, perform this manual check on a disposable Linux host:
+
+1. Install Vanilla and Paper on distinct ports. Set different server messages
+   while stopped, then start both. Verify each message in the client's server list.
+2. Join each with a matching client. Check that the selected server's player
+   count rises and falls after joining and leaving, independently of the other.
+3. Stay connected to Paper. Send `say Vanilla test` to Vanilla and verify
+   that only its console receives it. Restart Vanilla, then stop it. Confirm
+   Paper keeps the same PID and the client stays connected.

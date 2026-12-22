@@ -31,6 +31,23 @@ it('requires explicit EULA consent and queues a configured server installation',
   expect(changed).toHaveBeenCalledOnce();
 });
 
+it('suggests a free port and identifies a conflict before installation', async () => {
+  vi.mocked(api.runtimes).mockResolvedValue([{ Path: '/usr/bin/java', Version: '25', Major: 25 }]);
+  vi.mocked(api.versions).mockResolvedValue([{ ID: '1.21.11' }]);
+  render(<ServerPanel servers={[server, { ...server, ID: 2, Name: 'Creative', Port: 25566 }]} jobs={[]} loaded changed={vi.fn()} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Create server' }));
+  const port = screen.getByLabelText('Game port');
+  expect(port).toHaveValue(25567);
+  await user.clear(port);
+  await user.type(port, '25566');
+  await user.type(screen.getByLabelText('Server name'), 'Third');
+  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Install server' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Port 25566 is assigned to Creative');
+  expect(api.createServer).not.toHaveBeenCalled();
+});
+
 it('queues lifecycle actions and disables controls for a pending operation', async () => {
   vi.mocked(api.lifecycle).mockResolvedValue({ ...job, Kind: 'Start' });
   const changed = vi.fn().mockResolvedValue(undefined);
@@ -39,8 +56,10 @@ it('queues lifecycle actions and disables controls for a pending operation', asy
   await user.click(screen.getByRole('button', { name: 'Start Survival' }));
   expect(await screen.findByText('Start queued.')).toBeInTheDocument();
   expect(api.lifecycle).toHaveBeenCalledWith(1, 'Start');
-  rerender(<ServerPanel servers={[server]} jobs={[job]} loaded changed={changed} />);
+  rerender(<ServerPanel servers={[server, { ...server, ID: 2, Name: 'Creative', Port: 25566 }]} jobs={[job]} loaded changed={changed} />);
   expect(screen.getByRole('button', { name: 'Start Survival' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Start Creative' }));
+  expect(api.lifecycle).toHaveBeenLastCalledWith(2, 'Start');
 });
 
 it('shows configuration guidance when no runtime is installed', async () => {

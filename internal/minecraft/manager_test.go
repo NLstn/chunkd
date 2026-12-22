@@ -18,22 +18,27 @@ import (
 	"github.com/NLstn/chunkd/internal/testutil"
 )
 
-type fixtureDownloads struct{}
+type fixtureDownloads struct{ jar []byte }
 
-const fixtureJar = "deterministic local fixture"
+func (d fixtureDownloads) contents() []byte {
+	if d.jar != nil {
+		return d.jar
+	}
+	return []byte("deterministic local fixture")
+}
 
 func (fixtureDownloads) Versions(context.Context) ([]installer.Version, error) {
 	return []installer.Version{{ID: "1.21.11"}}, nil
 }
-func (fixtureDownloads) Resolve(_ context.Context, _ string, version string) (installer.Artifact, error) {
+func (d fixtureDownloads) Resolve(_ context.Context, _ string, version string) (installer.Artifact, error) {
 	if version == "1.21.10" {
 		return installer.Artifact{}, fmt.Errorf("fixture upstream unavailable")
 	}
-	h := sha256.Sum256([]byte(fixtureJar))
-	return installer.Artifact{Hash: hex.EncodeToString(h[:]), Algorithm: "sha256", Size: int64(len(fixtureJar)), RequiredJava: 25}, nil
+	h := sha256.Sum256(d.contents())
+	return installer.Artifact{Hash: hex.EncodeToString(h[:]), Algorithm: "sha256", Size: int64(len(d.contents())), RequiredJava: 25}, nil
 }
-func (fixtureDownloads) Download(_ context.Context, _ installer.Artifact, dir string) error {
-	return os.WriteFile(filepath.Join(dir, "server.jar"), []byte(fixtureJar), 0600)
+func (d fixtureDownloads) Download(_ context.Context, _ installer.Artifact, dir string) error {
+	return os.WriteFile(filepath.Join(dir, "server.jar"), d.contents(), 0600)
 }
 
 func awaitJob(t *testing.T, m *Manager, id uint) domain.Job {
@@ -75,9 +80,8 @@ func awaitServer(t *testing.T, m *Manager, id uint, state string) domain.Server 
 	return domain.Server{}
 }
 
-func TestProvisionAndControlNativeServer(t *testing.T) {
-	java := testutil.FakeJava(t)
-	t.Setenv("CHUNKD_JAVA_PATHS", java)
+func testManager(t *testing.T) *Manager {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := storage.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
@@ -91,6 +95,14 @@ func TestProvisionAndControlNativeServer(t *testing.T) {
 	}
 	m.Downloads = fixtureDownloads{}
 	t.Cleanup(func() { _ = m.Close() })
+	return m
+}
+
+func TestProvisionAndControlNativeServer(t *testing.T) {
+	java := testutil.FakeJava(t)
+	t.Setenv("CHUNKD_JAVA_PATHS", java)
+	m := testManager(t)
+	db := m.db
 	input := CreateInput{Name: "Test world", Software: "vanilla", Version: "1.21.11", JavaPath: java, MemoryMB: 512, Port: 25565, EULAAccepted: true}
 	bad := input
 	bad.EULAAccepted = false
@@ -204,7 +216,7 @@ func TestProvisionAndControlNativeServer(t *testing.T) {
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
 	}
-	m2, err := New(db, dir)
+	m2, err := New(db, filepath.Dir(m.root))
 	if err != nil {
 		t.Fatal(err)
 	}

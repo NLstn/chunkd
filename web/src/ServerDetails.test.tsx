@@ -21,6 +21,12 @@ it('shows unavailable metrics instead of invented zeroes for stopped servers', a
  expect(screen.getAllByText('Unavailable')).toHaveLength(4);
  expect(screen.getByRole('link', { name: /All servers/ })).toHaveAttribute('href', '#/');
 });
+it.each([0, 7])('shows a reported player count of %i', async Players => {
+ vi.mocked(api.server).mockResolvedValue({ ...server, State: 'Running', PID: 123 });
+ vi.mocked(api.details).mockResolvedValue({ CPUPercent: null, MemoryMB: null, UptimeSeconds: 30, Players, Logs: '', LogOffset: 0, LogReset: false });
+ render(<ServerDetails id={1} tab="overview" />);
+ expect((await screen.findByText('Players online')).nextElementSibling).toHaveTextContent(String(Players));
+});
 it('sends console commands for the selected running server', async () => {
  vi.mocked(api.server).mockResolvedValue({ ...server, State: 'Running', PID: 123 });
  vi.mocked(api.command).mockResolvedValue();
