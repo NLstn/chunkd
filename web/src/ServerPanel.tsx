@@ -10,6 +10,9 @@ export default function ServerPanel({ servers, jobs, loaded, changed }: { server
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const assigned = new Set(servers.map(s => s.Port));
+  let suggestedPort = 25565;
+  while (assigned.has(suggestedPort)) suggestedPort++;
 
   async function openCreate() {
     setCreating(true); setBusy(true); setError('');
@@ -23,6 +26,11 @@ export default function ServerPanel({ servers, jobs, loaded, changed }: { server
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const owner = servers.find(s => s.Port === Number(data.get('port')));
+    if (owner) {
+      setError(`Port ${owner.Port} is assigned to ${owner.Name}. Choose another game port.`);
+      return;
+    }
     setBusy(true); setError(''); setNotice('');
     try {
       await api.createServer({ Name: String(data.get('name')), Software: String(data.get('software')), Version: String(data.get('version')), JavaPath: String(data.get('java')), MemoryMB: Number(data.get('memory')), Port: Number(data.get('port')), EULAAccepted: data.get('eula') === 'on' });
@@ -57,7 +65,7 @@ export default function ServerPanel({ servers, jobs, loaded, changed }: { server
           <label>Minecraft version<select name="version" required key={versions[0]?.ID}>{versions.map(v => <option key={v.ID}>{v.ID}</option>)}</select></label>
           <label>Java runtime<select name="java" required key={runtimes[0]?.Path}>{runtimes.map(r => <option value={r.Path} key={r.Path}>Java {r.Version} — {r.Path}</option>)}</select></label>
           <label>Maximum memory (MiB)<input name="memory" type="number" min={512} max={65536} step={512} defaultValue={2048} required /></label>
-          <label>Game port<input name="port" type="number" min={1024} max={65535} defaultValue={25565} required /></label>
+          <label>Game port<input name="port" type="number" min={1024} max={65535} defaultValue={suggestedPort} required /></label>
         </div>
         <p className="muted">Release versions from 1.20.5 onward. The selected Java runtime is checked before installation and each launch. Ports and memory must also be available on this host.</p>
         <label className="checkbox"><input name="eula" type="checkbox" required /> <span>I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noreferrer">Minecraft EULA</a> for this server.</span></label>

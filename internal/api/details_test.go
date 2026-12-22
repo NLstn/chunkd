@@ -43,7 +43,7 @@ func TestServerDetailsAndSettings(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &details); err != nil {
 		t.Fatal(err)
 	}
-	if details.Value.MemoryMB != nil || details.Value.CPUPercent != nil {
+	if details.Value.MemoryMB != nil || details.Value.CPUPercent != nil || details.Value.Players != nil {
 		t.Fatal("stopped metrics must be null")
 	}
 	body := `{"MOTD":"Updated world","MaxPlayers":30,"Difficulty":"hard","GameMode":"survival","ViewDistance":12,"PVP":false,"WhiteList":true}`

@@ -33,10 +33,15 @@ func (m *Manager) server(id uint) (domain.Server, error) {
 }
 
 func (m *Manager) Details(id uint, after int64) (supervisor.Details, error) {
-	if _, err := m.server(id); err != nil {
+	s, err := m.server(id)
+	if err != nil {
 		return supervisor.Details{}, err
 	}
-	return m.Processes.Details(id, after), nil
+	d := m.Processes.Details(id, after)
+	if s.State == "Running" && d.UptimeSeconds != nil {
+		d.Players = onlinePlayers(s.Port)
+	}
+	return d, nil
 }
 
 func (m *Manager) Command(id uint, command string) error {

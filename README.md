@@ -4,16 +4,17 @@ Minecraft Java Edition server administration for your own Linux host.
 
 Chunkd uses a Go daemon, SQLite/GORM persistence, and a React + TypeScript + Vite
 interface. **Every application API is provided by go-odata**, including admin
-setup, login and logout. Future Minecraft servers run as native managed Java
+setup, login and logout. Minecraft servers run as native managed Java
 processes, with no container runtime required.
 
 ## Current status
 
-M1 and M2: versioned SQLite migrations, one local administrator, authenticated
+M1–M3: versioned SQLite migrations, one local administrator, authenticated
 OData APIs, a React control panel, Java runtime detection, verified Vanilla/Paper
 installation and native Java Start/Stop/Restart. Server detail pages provide
-CPU/memory/uptime metrics, an incremental console with command input, and common
-server.properties settings editable while stopped. Player counts, files, backups,
+CPU/memory/uptime metrics, live player counts, an incremental console with command
+input, and common server.properties settings editable while stopped. Each server
+has its own game port, working directory and lifecycle controls. Files, backups,
 crash reconciliation and distribution packaging remain planned. See [the first-server workflow](docs/first-server.md).
 
 There is no user management: no user list, roles, invitations or account screens.
@@ -103,5 +104,5 @@ docs/                          architecture, security and agreed roadmap
 
 See [architecture](docs/architecture.md), [security](docs/security.md), and the
 [MVP roadmap](docs/roadmap.json). GitHub milestones and issues C-01–C-20 track the
-implementation. C-01–C-05 were completed in PR #21. C-06–C-10 are implemented in
-the M2 feature branch; their issues close when its PR is merged.
+implementation. See [the first-server workflow](docs/first-server.md#verification)
+for automated coverage and the manual two-server check.

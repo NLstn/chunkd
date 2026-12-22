@@ -48,8 +48,8 @@ library. Collections default to 100 results; clients request explicit limits.
 ## Native process model (M2 onward)
 
 The supervisor executes a validated Java binary directly using explicit
-argument arrays, never a shell command assembled from user input. It will own
-stdin/stdout/stderr, capture bounded ordered logs and serialize lifecycle changes
+argument arrays, never a shell command assembled from user input. It owns
+stdin/stdout/stderr, captures bounded ordered logs and serializes lifecycle changes
 per server. State transitions and asynchronous Jobs are persisted; client
 polling does not own process lifetime. A daemon lock prevents two instances
 sharing a data directory from supervising the same servers.
@@ -66,8 +66,11 @@ State remains Starting until the captured output contains Minecraft's readiness
 message. A failed or premature exit records Crashed. Per-server operation gates
 reject competing requests with 409; at most four operations execute concurrently.
 The UI polls bounded Servers/Jobs collections every 2.5 seconds. The supervisor
-captures the latest 64 KiB of combined output internally; interactive log access
-and console input remain C-11.
+captures the latest 64 KiB of combined output per process. The details page polls
+incremental logs by offset and sends commands to the selected process's stdin.
+For running, owned processes, the details call also sends a Minecraft status
+request to the assigned loopback port with a 750 ms deadline and a 128 KiB frame
+limit. Only the online count is returned. Status failures leave the count null.
 
 Normal shutdown stops and reaps owned processes. On an unclean daemon restart,
 previous active records become Unknown, and starts are refused. Interrupted jobs
