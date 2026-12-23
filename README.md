@@ -19,6 +19,11 @@ recovery checks inherited server locks before allowing another launch. Stopped-w
 
 There is no user management: no user list, roles, invitations or account screens.
 
+## Install on Linux
+
+See the [deployment guide](docs/deployment.md) for installing a published
+release with systemd, setting up HTTPS and performing upgrades.
+
 ## Develop locally
 
 Requirements: Go 1.26.12+, Node.js 24 (including npm); `make` for the combined command.
@@ -72,8 +77,8 @@ disabled, and exercises the amd64 binary with disposable administrator data.
 
 Pushing a version tag such as `v0.1.0` publishes a GitHub Release only after
 all CI jobs pass, with both Linux binaries, install.sh and SHA256SUMS. Tags
-with prerelease suffixes publish as prereleases. Ordinary PRs do not publish
-releases.
+with prerelease suffixes publish as prereleases; the host installer selects
+stable releases. Ordinary PRs do not publish releases.
 CI also installs a JDK and requires an actual JVM test using a locally compiled
 fixture JAR. Other tests cover duplicate launches, unexpected exits, forced
 stops, runtime validation, checksum failures and authenticated OData provisioning.
