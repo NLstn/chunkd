@@ -14,8 +14,9 @@ OData APIs, a React control panel, Java runtime detection, verified Vanilla/Pape
 installation and native Java Start/Stop/Restart. Server detail pages provide
 CPU/memory/uptime metrics, live player counts, an incremental console with command
 input, and common server.properties settings editable while stopped. Each server
-has its own game port, working directory and lifecycle controls. Files, backups,
-crash reconciliation and distribution packaging remain planned. See [the first-server workflow](docs/first-server.md).
+has its own game port, working directory and lifecycle controls. Linux crash
+recovery checks inherited server locks before allowing another launch. Files,
+backups and distribution packaging remain planned. See [the first-server workflow](docs/first-server.md).
 
 There is no user management: no user list, roles, invitations or account screens.
 

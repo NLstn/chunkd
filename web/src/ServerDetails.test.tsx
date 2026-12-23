@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import ServerDetails from './ServerDetails';
 import { api, ApiError } from './api';
 
-vi.mock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), api: { server: vi.fn(), details: vi.fn(), settings: vi.fn(), command: vi.fn(), saveSettings: vi.fn(), lifecycle: vi.fn() } }));
+vi.mock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), api: { server: vi.fn(), details: vi.fn(), settings: vi.fn(), command: vi.fn(), saveSettings: vi.fn(), lifecycle: vi.fn(), recheck: vi.fn() } }));
 const server = { ID: 1, Name: 'Survival', State: 'Stopped', CreatedAt: '', Software: 'vanilla', Version: '1.21.11', Build: 0, JavaPath: '/usr/bin/java', RequiredJava: 21, MemoryMB: 2048, Port: 25565, LastError: '', PID: 0 };
 const settings = { MOTD: 'My world', MaxPlayers: 20, Difficulty: 'easy', GameMode: 'survival', ViewDistance: 10, PVP: true, WhiteList: false };
 beforeEach(() => {
@@ -52,6 +52,20 @@ it('prevents settings edits while running', async () => {
  render(<ServerDetails id={1} tab="settings" />);
  expect(await screen.findByLabelText('Server message (MOTD)')).toBeDisabled();
  expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+});
+it('keeps launches blocked until a lock recheck succeeds', async () => {
+ vi.mocked(api.server).mockResolvedValueOnce({ ...server, State: 'Unknown', PID: 321 });
+ vi.mocked(api.recheck).mockRejectedValueOnce(new ApiError(409, 'Still locked')).mockResolvedValueOnce();
+ render(<ServerDetails id={1} tab="overview" />);
+ const check = await screen.findByRole('button', { name: 'Recheck server lock' });
+ expect(screen.getByText(/Last recorded PID/)).toBeInTheDocument();
+ await userEvent.click(check);
+ expect(await screen.findByRole('alert')).toHaveTextContent('Still locked');
+ expect(screen.queryByRole('button', { name: 'Start server' })).toBeNull();
+ await userEvent.click(check);
+ expect(api.recheck).toHaveBeenCalledWith(1);
+ expect(await screen.findByRole('button', { name: 'Start server' })).toBeEnabled();
+ expect(api.lifecycle).not.toHaveBeenCalled();
 });
 it('handles a missing server', async () => {
  vi.mocked(api.server).mockRejectedValue(new ApiError(404, 'Server not found'));

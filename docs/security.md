@@ -87,6 +87,9 @@ or router mappings are changed by Chunkd.
 The daemon holds an exclusive lock for its data directory. A native child is
 stopped gracefully on normal daemon shutdown, then forcibly terminated after a
 30-second timeout if necessary. Only currently owned process handles/groups are
-used; a PID from SQLite is never used to kill a process. Unknown ownership after
-daemon failure blocks launch until offline operator reconciliation. Full crash
-recovery and filesystem containment tests remain C-15/C-17/C-18.
+used; a PID from SQLite is never used to kill a process. Linux recovery relies
+on local filesystem `flock` semantics and the Java process retaining inherited
+file descriptors. Use a direct Java executable, not a wrapper that closes
+descriptors. Locks coordinate Chunkd launches; they cannot prevent another
+operator from manually starting Java outside Chunkd. Unknown ownership blocks
+launch; see [recovery instructions](first-server.md#after-a-daemon-crash).

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -20,6 +21,9 @@ type Launch struct {
 	Java      string
 	Directory string
 	MemoryMB  int64
+	// The caller closes its copy after Start. The JVM retains the open file
+	// description (and its flock) even if the daemon dies during exec.
+	Lease *os.File
 }
 type process struct {
 	inputMu  sync.Mutex
@@ -61,6 +65,9 @@ func (s *Supervisor) Start(id uint, l Launch, onEvent func(Event)) error {
 	}
 	cmd := exec.Command(l.Java, fmt.Sprintf("-Xms%dM", min(l.MemoryMB, 512)), fmt.Sprintf("-Xmx%dM", l.MemoryMB), "-jar", "server.jar", "nogui")
 	cmd.Dir = l.Directory
+	if l.Lease != nil {
+		cmd.ExtraFiles = []*os.File{l.Lease}
+	}
 	cmd.WaitDelay = 5 * time.Second
 	configureProcess(cmd)
 	stdin, err := cmd.StdinPipe()

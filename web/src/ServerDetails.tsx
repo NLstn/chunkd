@@ -66,6 +66,15 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
     catch (err) { setActionError(message(err)); }
     finally { setBusy(false); }
   }
+  async function recheck() {
+    setBusy(true); setNotice(''); setActionError('');
+    try {
+      await api.recheck(id);
+      setServer(await api.server(id));
+      setNotice('Server lock released. You can start the server when ready.');
+    } catch (err) { setActionError(message(err)); }
+    finally { setBusy(false); }
+  }
   async function send(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice(''); setActionError('');
     try { await api.command(id, command); setCommand(''); setNotice('Command sent. Responses appear in the console.'); }
@@ -94,6 +103,12 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
         {server.State === 'Failed' && <button className="quiet" disabled={busy} onClick={() => void control('RetryInstall')}>Retry installation</button>}
       </div>
       {server.LastError && <p className="error">{server.LastError}</p>}
+      {server.State === 'Unknown' && <div className="card">
+        <h2>Check server recovery</h2>
+        <p>Chunkd cannot confirm that the previous server has exited. Verify the process on the host before stopping it. A saved PID alone does not identify it.</p>
+        <p>Rechecking only checks the server lock. It won’t stop or launch a process.</p>
+        <button className="quiet" disabled={busy} onClick={() => void recheck()}>Recheck server lock</button>
+      </div>}
       <nav className="detail-tabs" aria-label="Server pages">{['overview', 'console', 'settings'].map(page => <a key={page} href={`#/servers/${id}/${page}`} aria-current={tab === page ? 'page' : undefined}>{page === 'console' ? 'Console & logs' : page[0].toUpperCase() + page.slice(1)}</a>)}</nav>
       {tab === 'overview' && <>
         <div className="stats resource-stats">
@@ -102,7 +117,7 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
           <div className="card"><span>Uptime</span><strong>{uptime(details?.UptimeSeconds)}</strong><small>Since the current process started</small></div>
           <div className="card"><span>Players online</span><strong>{details?.Players ?? 'Unavailable'}</strong><small>{server.State === 'Running' && details?.Players == null ? 'No player count received. Check enable-status in server.properties.' : 'Reported by the Minecraft server while running.'}</small></div>
         </div>
-        <div className="card"><h2>Server information</h2><dl className="server-info"><dt>Software</dt><dd>{server.Software} {server.Version}{server.Build > 0 ? ` · build ${server.Build}` : ''}</dd><dt>Java runtime</dt><dd>{server.JavaPath}</dd><dt>Required Java</dt><dd>{server.RequiredJava} or newer</dd><dt>Process ID</dt><dd>{server.PID || 'Not running'}</dd><dt>Game port</dt><dd>{server.Port}</dd></dl><p className="muted">Metrics refresh every 2.5 seconds and are available only for processes managed by this daemon.</p>{server.State === 'Running' && <p className="join-hint">Join with your host’s IP or hostname and port {server.Port}. Use Minecraft {server.Version}.</p>}</div>
+        <div className="card"><h2>Server information</h2><dl className="server-info"><dt>Software</dt><dd>{server.Software} {server.Version}{server.Build > 0 ? ` · build ${server.Build}` : ''}</dd><dt>Java runtime</dt><dd>{server.JavaPath}</dd><dt>Required Java</dt><dd>{server.RequiredJava} or newer</dd><dt>{server.State === 'Unknown' ? 'Last recorded PID (unverified)' : 'Process ID'}</dt><dd>{server.PID || (server.State === 'Unknown' ? 'Unknown' : 'Not running')}</dd><dt>Game port</dt><dd>{server.Port}</dd></dl><p className="muted">Metrics refresh every 2.5 seconds and are available only for processes managed by this daemon.</p>{server.State === 'Running' && <p className="join-hint">Join with your host’s IP or hostname and port {server.Port}. Use Minecraft {server.Version}.</p>}</div>
       </>}
       {tab === 'console' && <div className="card">
         <div className="panel-heading"><h2>Console & logs</h2><label className="checkbox"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Follow output</label></div>

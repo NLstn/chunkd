@@ -72,13 +72,19 @@ For running, owned processes, the details call also sends a Minecraft status
 request to the assigned loopback port with a 750 ms deadline and a 128 KiB frame
 limit. Only the online count is returned. Status failures leave the count null.
 
-Normal shutdown stops and reaps owned processes. On an unclean daemon restart,
-previous active records become Unknown, and starts are refused. Interrupted jobs
-become Failed. M2 does not adopt or signal a persisted PID.
+Normal shutdown stops and reaps owned processes. Before launching on Linux,
+Chunkd takes an exclusive, nonblocking `flock` on the server directory, persists
+its device and inode with `Starting`, then passes the open file description
+to Java. Closing the daemon's copy leaves the JVM's lock intact. This covers a
+crash between process creation and recording the PID.
 
-M4 adds reconciliation after daemon failure. A PID alone is not sufficient proof
-of ownership; recovery must validate process identity and refuse to kill an
-ambiguous process. Backup restore must be consistent, confirm intent and protect
+On startup, interrupted jobs fail. Starting, Running, Stopping and Unknown
+records return to Stopped only if the original directory can be locked again.
+Otherwise they remain Unknown. The bound `Chunkd.Recheck` action repeats the
+check for one Unknown server. Recovery never signals a stored PID or starts a
+process. See [operator recovery](first-server.md#after-a-daemon-crash).
+
+Backup restore must be consistent, confirm intent and protect
 live data; file operations must reject traversal and symlink escapes. These
 features are design constraints, not claimed as implemented in M1.
 

@@ -64,10 +64,8 @@ func New(db *gorm.DB, dataDir string) (*Manager, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{db: db, root: root, Downloads: installer.New(), Processes: supervisor.New(), busy: map[uint]bool{}, ctx: ctx, cancel: cancel}
-	// M2 never adopts or kills stale PIDs. Unknown ownership blocks launch until
-	// explicit offline operator reconciliation; full recovery is C-17.
 	err = db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&domain.Server{}).Where("state IN ?", []string{"Starting", "Running", "Stopping"}).Updates(map[string]any{"state": "Unknown", "last_error": "Daemon restarted without confirmed process ownership; reconcile offline before starting"}).Error; err != nil {
+		if err := m.recoverInterrupted(tx); err != nil {
 			return err
 		}
 		if err := tx.Model(&domain.Server{}).Where("state = ?", "Installing").Updates(map[string]any{"state": "Failed", "last_error": "Installation interrupted; retry installation"}).Error; err != nil {
@@ -266,10 +264,19 @@ func (m *Manager) start(ctx context.Context, s domain.Server) error {
 	if !s.EULAAccepted {
 		return fmt.Errorf("EULA acceptance is required")
 	}
-	if err := m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Starting", "last_error": ""}).Error; err != nil {
+	lease, identity, err := lockWorld(dir)
+	if err != nil {
 		return err
 	}
-	err = m.Processes.Start(s.ID, supervisor.Launch{Java: s.JavaPath, Directory: dir, MemoryMB: s.MemoryMB}, func(e supervisor.Event) {
+	if lease != nil {
+		defer lease.Close()
+	}
+	// Commit the lock identity before forking, including the window when the
+	// child exists but the Starting callback hasn't persisted its PID yet.
+	if err := m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Starting", "pid": 0, "launch_directory": identity, "last_error": ""}).Error; err != nil {
+		return err
+	}
+	err = m.Processes.Start(s.ID, supervisor.Launch{Java: s.JavaPath, Directory: dir, MemoryMB: s.MemoryMB, Lease: lease}, func(e supervisor.Event) {
 		query := m.db.Model(&domain.Server{}).Where("id = ?", s.ID)
 		values := map[string]any{"state": e.State, "pid": e.PID, "last_error": e.Message}
 		if e.State == "Running" {
@@ -278,13 +285,14 @@ func (m *Manager) start(ctx context.Context, s domain.Server) error {
 		if e.State == "Stopped" || e.State == "Crashed" {
 			query = query.Where("pid = ?", e.PID)
 			values["pid"] = 0
+			values["launch_directory"] = ""
 		}
 		if err := query.Updates(values).Error; err != nil {
 			slog.Error("persist process event", "server", s.ID, "error", err)
 		}
 	})
 	if err != nil {
-		_ = m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Crashed", "pid": 0, "last_error": err.Error()}).Error
+		_ = m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Crashed", "pid": 0, "launch_directory": "", "last_error": err.Error()}).Error
 	}
 	return err
 }
@@ -295,7 +303,7 @@ func (m *Manager) stop(ctx context.Context, s domain.Server) error {
 	}
 	err := m.Processes.Stop(ctx, s.ID)
 	if err == nil {
-		return m.db.Model(&domain.Server{}).Where("id = ? AND state = ?", s.ID, "Stopping").Updates(map[string]any{"state": "Stopped", "pid": 0}).Error
+		return m.db.Model(&domain.Server{}).Where("id = ? AND state = ?", s.ID, "Stopping").Updates(map[string]any{"state": "Stopped", "pid": 0, "launch_directory": ""}).Error
 	}
 	if err != nil {
 		_ = m.db.Model(&domain.Server{}).Where("id = ? AND state = ?", s.ID, "Stopping").Updates(map[string]any{"state": "Unknown", "last_error": err.Error()}).Error

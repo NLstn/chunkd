@@ -29,6 +29,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
+  recheck: (id: number) => request<void>(`Servers(${id})/Chunkd.Recheck`, {}),
   server: (id: number) => request<Server>(`Servers(${id})`),
   details: async (id: number, after: number) => (await request<{ value: ServerDetailsData }>(`GetServerDetails(ServerID=${id},After=${after})`)).value,
   settings: async (id: number) => (await request<{ value: ServerSettings }>(`GetServerSettings(ServerID=${id})`)).value,
