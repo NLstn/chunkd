@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import ServerDetails from './ServerDetails';
 import { api, ApiError } from './api';
 
-vi.mock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), api: { server: vi.fn(), details: vi.fn(), settings: vi.fn(), command: vi.fn(), saveSettings: vi.fn(), lifecycle: vi.fn(), recheck: vi.fn() } }));
+vi.mock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), api: { server: vi.fn(), details: vi.fn(), settings: vi.fn(), command: vi.fn(), saveSettings: vi.fn(), lifecycle: vi.fn(), recheck: vi.fn(), runtimes: vi.fn(), updateHostConfig: vi.fn(), removeServer: vi.fn() } }));
 const server = { ID: 1, Name: 'Survival', State: 'Stopped', CreatedAt: '', Software: 'vanilla', Version: '1.21.11', Build: 0, JavaPath: '/usr/bin/java', RequiredJava: 21, MemoryMB: 2048, Port: 25565, LastError: '', PID: 0 };
 const settings = { MOTD: 'My world', MaxPlayers: 20, Difficulty: 'easy', GameMode: 'survival', ViewDistance: 10, PVP: true, WhiteList: false };
 beforeEach(() => {
@@ -71,4 +71,25 @@ it('handles a missing server', async () => {
  vi.mocked(api.server).mockRejectedValue(new ApiError(404, 'Server not found'));
  render(<ServerDetails id={100} tab="overview" />);
  expect(await screen.findByRole('heading', { name: 'Server not found' })).toBeInTheDocument();
+});
+
+it('saves stopped server host configuration', async () => {
+ vi.mocked(api.runtimes).mockResolvedValue([{Path: '/usr/bin/java', Version:'21', Major:21}]);
+ vi.mocked(api.updateHostConfig).mockResolvedValue();
+ render(<ServerDetails id={1} tab="overview" />);
+ await userEvent.click(await screen.findByRole('button',{name:'Edit host configuration'}));
+ const name=await screen.findByLabelText('Server name');
+ await userEvent.clear(name);await userEvent.type(name,'Renamed');
+ await userEvent.click(screen.getByRole('button',{name:'Save host configuration'}));
+ expect(api.updateHostConfig).toHaveBeenCalledWith(1,{Name:'Renamed',JavaPath:'/usr/bin/java',MemoryMB:2048,Port:25565});
+});
+it('requires explicit name confirmation to remove a world', async () => {
+ vi.mocked(api.removeServer).mockResolvedValue();
+ render(<ServerDetails id={1} tab="overview" />);
+ await userEvent.click(await screen.findByRole('button',{name:'Remove server'}));
+ const confirm=screen.getByRole('button',{name:'Confirm removal'});
+ expect(confirm).toBeDisabled();
+ await userEvent.type(screen.getByLabelText('Type the server name to confirm'),'Survival');
+ await userEvent.click(confirm);
+ expect(api.removeServer).toHaveBeenCalledWith(1,'Survival');
 });
