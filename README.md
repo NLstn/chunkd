@@ -15,7 +15,7 @@ installation and native Java Start/Stop/Restart. Server detail pages provide
 CPU/memory/uptime metrics, live player counts, an incremental console with command
 input, and common server.properties settings editable while stopped. Each server
 has its own game port, working directory and lifecycle controls. Linux crash
-recovery checks inherited server locks before allowing another launch. Stopped-world file administration and manual world backups/restores are available on Linux. Distribution packaging remains planned. See [the first-server workflow](docs/first-server.md).
+recovery checks inherited server locks before allowing another launch. Stopped-world file administration and manual world backups/restores are available on Linux. Linux release binaries include the built web interface. See [the first-server workflow](docs/first-server.md).
 
 There is no user management: no user list, roles, invitations or account screens.
 
@@ -62,10 +62,18 @@ make build
 go test -race ./...
 ```
 
-Build outputs are `bin/chunkd` and `web/dist`. M1 deliberately keeps them separate;
-frontend embedding and release packaging are tracked in C-19. CI runs Go tests
-with the race detector, vet and migration checks, frontend tests/type-check/build,
-and builds a Linux daemon with CGO disabled.
+Build outputs are `bin/chunkd` (standalone with embedded web UI) and `web/dist`
+(the generated frontend). Run `npm --prefix web run build` before
+`CGO_ENABLED=0 go build -tags embedui -trimpath -o bin/chunkd ./cmd/chunkd`
+when building manually. Without the `embedui` tag, the binary is API-only for
+Vite development. CI runs Go race tests, vet and migration checks, frontend
+tests/type-check/build, cross-compiles Linux amd64 and arm64 binaries with CGO
+disabled, and exercises the amd64 binary with disposable administrator data.
+
+Pushing a version tag such as `v0.1.0` publishes a GitHub Release only after
+all CI jobs pass, with both Linux binaries, install.sh and SHA256SUMS. Tags
+with prerelease suffixes publish as prereleases. Ordinary PRs do not publish
+releases.
 CI also installs a JDK and requires an actual JVM test using a locally compiled
 fixture JAR. Other tests cover duplicate launches, unexpected exits, forced
 stops, runtime validation, checksum failures and authenticated OData provisioning.
@@ -81,8 +89,8 @@ Tests do not download or start Minecraft or accept its EULA.
 | `CHUNKD_DEV` | `false` | Explicitly allow HTTP cookies for loopback-only development |
 | `CHUNKD_JAVA_PATHS` | empty | Additional absolute Java executable paths (OS path-list separator) |
 
-The secure default assumes an HTTPS reverse proxy serving the frontend and
-forwarding `/odata` to the loopback backend. It does not start a TLS listener.
+The secure default assumes an HTTPS reverse proxy forwarding all requests
+(including the embedded UI and `/odata`) to the loopback daemon. It does not start a TLS listener.
 Use `CHUNKD_ORIGIN` matching the proxy's external origin and keep production
 `CHUNKD_DEV=false`. See [security](docs/security.md) before exposing the host.
 

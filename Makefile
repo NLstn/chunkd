@@ -18,5 +18,5 @@ test:
 	npm --prefix web test
 
 build:
-	go build -o bin/chunkd ./cmd/chunkd
 	npm --prefix web run build
+	CGO_ENABLED=0 go build -tags embedui -trimpath -o bin/chunkd ./cmd/chunkd
