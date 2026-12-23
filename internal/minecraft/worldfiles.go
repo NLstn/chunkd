@@ -342,6 +342,9 @@ func (m *Manager) CreateBackup(id uint) (domain.Job, error) {
 	if m.closed || m.busy[id] || s.PID != 0 || s.State != "Stopped" || len(m.busy) >= 4 {
 		return domain.Job{}, ErrConflict
 	}
+	if len(m.backupCancels) > 0 {
+		return domain.Job{}, fmt.Errorf("%w: another backup or restore is using host disk capacity; retry when it finishes", ErrConflict)
+	}
 	return m.enqueueLocked(s, "Backup", func(ctx context.Context) error { return m.backup(ctx, id) })
 }
 

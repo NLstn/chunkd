@@ -4,22 +4,23 @@ import "time"
 
 // Server is configuration plus the supervisor's last observed state.
 type Server struct {
-	ID            uint      `json:"ID" gorm:"primaryKey" odata:"key"`
-	Name          string    `json:"Name" gorm:"not null" odata:"required,maxlength=100"`
-	State         string    `json:"State" gorm:"not null"`
-	CreatedAt     time.Time `json:"CreatedAt"`
-	Software      string    `json:"Software"`
-	Version       string    `json:"Version"`
-	Build         int64     `json:"Build"`
-	JavaPath      string    `json:"JavaPath"`
-	RequiredJava  int64     `json:"RequiredJava"`
-	MemoryMB      int64     `json:"MemoryMB"`
-	Port          int64     `json:"Port"`
-	EULAAccepted  bool      `json:"EULAAccepted"`
-	ArtifactHash  string    `json:"ArtifactHash"`
-	HashAlgorithm string    `json:"HashAlgorithm"`
-	PID           int64     `json:"PID" gorm:"column:pid"`
-	LastError     string    `json:"LastError"`
+	ID               uint      `json:"ID" gorm:"primaryKey" odata:"key"`
+	Name             string    `json:"Name" gorm:"not null" odata:"required,maxlength=100"`
+	State            string    `json:"State" gorm:"not null"`
+	CreatedAt        time.Time `json:"CreatedAt"`
+	Software         string    `json:"Software"`
+	Version          string    `json:"Version"`
+	Build            int64     `json:"Build"`
+	JavaPath         string    `json:"JavaPath"`
+	RequiredJava     int64     `json:"RequiredJava"`
+	MemoryMB         int64     `json:"MemoryMB"`
+	Port             int64     `json:"Port"`
+	EULAAccepted     bool      `json:"EULAAccepted"`
+	ArtifactHash     string    `json:"ArtifactHash"`
+	HashAlgorithm    string    `json:"HashAlgorithm"`
+	PID              int64     `json:"PID" gorm:"column:pid"`
+	BackupQuotaBytes int64     `json:"BackupQuotaBytes"`
+	LastError        string    `json:"LastError"`
 }
 
 func (Server) TableName() string { return "Servers" }
