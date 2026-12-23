@@ -22,7 +22,7 @@ There is no user management: no user list, roles, invitations or account screens
 
 ## Develop locally
 
-Requirements: Go 1.26+, Node.js 24 (including npm); `make` for the combined command.
+Requirements: Go 1.26.12+, Node.js 24 (including npm); `make` for the combined command.
 Install Java 21+ on the host to run Minecraft 1.20.5–1.21.11, or Java 25+ for
 26.1 onward. Chunkd detects PATH, JAVA_HOME and operator-configured Java paths.
 SQLite is embedded using a pure Go GORM driver; no SQLite installation or C
