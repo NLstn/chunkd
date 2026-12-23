@@ -16,6 +16,25 @@ import (
 	"github.com/NLstn/chunkd/internal/testutil"
 )
 
+func TestRecheckRequiresAuthenticationAndProof(t *testing.T) {
+	a := testApp(t)
+	cookie := login(t, a)
+	s := domain.Server{Name: "Unverified", State: "Unknown", PID: 1234}
+	if err := a.db.Create(&s).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/odata/Servers(%d)/Chunkd.Recheck", s.ID)
+	if w := request(a, "POST", path, "{}", nil); w.Code != 401 {
+		t.Fatalf("anonymous recheck: %d", w.Code)
+	}
+	if w := request(a, "POST", path, "{}", cookie); w.Code != 409 {
+		t.Fatalf("unverified recheck: %d %s", w.Code, w.Body.String())
+	}
+	if err := a.db.First(&s, s.ID).Error; err != nil || s.State != "Unknown" || s.PID != 1234 {
+		t.Fatalf("unverified process cleared: %+v %v", s, err)
+	}
+}
+
 type apiDownloads struct{}
 
 func (apiDownloads) Versions(context.Context) ([]installer.Version, error) {

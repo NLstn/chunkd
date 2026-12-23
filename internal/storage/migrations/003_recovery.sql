@@ -1,0 +1,1 @@
+ALTER TABLE Servers ADD COLUMN launch_directory TEXT NOT NULL DEFAULT '';

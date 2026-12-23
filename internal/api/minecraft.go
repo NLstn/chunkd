@@ -15,7 +15,7 @@ import (
 	odata "github.com/nlstn/go-odata"
 )
 
-var lifecyclePath = regexp.MustCompile(`^/odata/Servers\([1-9][0-9]*\)/(?:Chunkd\.)?(Start|Stop|Restart|RetryInstall|SendCommand|SaveSettings)$`)
+var lifecyclePath = regexp.MustCompile(`^/odata/Servers\([1-9][0-9]*\)/(?:Chunkd\.)?(Start|Stop|Restart|RetryInstall|Recheck|SendCommand|SaveSettings)$`)
 
 func (a *app) registerMinecraft() error {
 	if err := a.service.RegisterFunction(odata.FunctionDefinition{Name: "GetJavaRuntimes", ReturnType: reflect.TypeOf([]javaruntime.Runtime{}), Handler: func(w http.ResponseWriter, r *http.Request, _ any, _ map[string]any) (any, error) {
@@ -50,6 +50,15 @@ func (a *app) registerMinecraft() error {
 		}}); err != nil {
 			return err
 		}
+	}
+	if err := a.service.RegisterAction(odata.ActionDefinition{Name: "Recheck", IsBound: true, EntitySet: "Servers", Handler: func(w http.ResponseWriter, _ *http.Request, entity any, _ map[string]any) error {
+		if err := a.minecraft.Recheck(entity.(*domain.Server).ID); err != nil {
+			return jobResponse(w, domain.Job{}, err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}}); err != nil {
+		return err
 	}
 	return a.registerDetails()
 }

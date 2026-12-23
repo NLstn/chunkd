@@ -19,6 +19,16 @@ func main() {
 		os.Exit(9)
 	}
 	fmt.Println(`Done (0.01s)! For help, type "help"`)
+	if strings.TrimSpace(string(mode)) == "survive-daemon" {
+		// Deliberately survive stdin EOF, but never outlive a failed test indefinitely.
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+			if _, err := os.Stat("fixture-mode"); err != nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return
+	}
 	if strings.TrimSpace(string(mode)) == "ignore-stop" {
 		for {
 			time.Sleep(time.Second)

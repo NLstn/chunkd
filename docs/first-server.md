@@ -62,13 +62,28 @@ server's game port. A count of 0 means the server reported no players.
 If status is disabled, the port is unreachable over loopback, or the server
 omits the count, the panel shows **Unavailable**. Query and RCON can stay off.
 
-Normal daemon shutdown attempts to stop every owned server. After daemon failure,
-persisted active records become Unknown and cannot be started, stopped or
-restarted through M2. Do not infer ownership from a PID alone. An operator must
-stop Chunkd, establish whether the Java process still belongs to this server,
-stop it safely if appropriate, back up the database, and only after verifying no
-process remains reset that server's state to Stopped and PID to 0 offline. Full
-reconciliation and recovery are C-17.
+## After a daemon crash
+
+Normal shutdown attempts to stop every owned server. After a crash, restart
+Chunkd. Interrupted jobs are marked Failed. If the original Linux directory
+lock is free, the server returns to **Stopped**. Start it manually when ready.
+
+For **Unknown**, open the server details and read the recovery message:
+
+1. If the directory is locked, check the Java process on the host. Verify its
+   working directory, executable and command line. Never identify or signal
+   a process solely by the displayed PID; it may have been reused.
+2. If the previous server is still running, arrange a safe shutdown on the
+   host. Chunkd cannot reconnect its console after losing the original pipes.
+3. Choose **Recheck server lock**. This only rechecks the directory. Once
+   the original lock is free, the server returns to Stopped.
+
+If permissions changed, restore access before rechecking. A replaced directory
+or a launch from before the recovery migration may require offline recovery.
+Stop Chunkd, back up the data directory, and verify that no process is using
+the original or current server directory. Only then reset that server's
+`state` to `Stopped`, `pid` to `0`, and `launch_directory` and `last_error` to
+empty strings in SQLite. Do not reset records when ownership remains uncertain.
 
 ## Verification
 

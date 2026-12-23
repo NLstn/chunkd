@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -123,6 +124,14 @@ func TestIndependentJavaServers(t *testing.T) {
 	a, b := jobs[0].ServerID, jobs[1].ServerID
 	alpha := awaitServer(t, m, a, "Running")
 	beta := awaitServer(t, m, b, "Running")
+	if runtime.GOOS == "linux" {
+		if lease, _, err := lockWorld(m.directory(a)); !errors.Is(err, errWorldBusy) {
+			if lease != nil {
+				lease.Close()
+			}
+			t.Fatalf("live JVM did not retain the launch lock: %v", err)
+		}
+	}
 	if alpha.PID == beta.PID || alpha.Port == beta.Port {
 		t.Fatal("servers share a process or port")
 	}
