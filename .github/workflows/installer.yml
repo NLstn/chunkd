@@ -1,0 +1,22 @@
+name: Installer
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/install.sh scripts/test-install.sh
+      - run: bash scripts/test-install.sh
+      - name: Check systemd unit syntax
+        run: |
+          source scripts/install.sh
+          write_unit > /tmp/chunkd.service
+          # The installed executable is not present on this fixture runner;
+          # substitute a real executable solely for unit parser validation.
+          sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/true|' /tmp/chunkd.service
+          systemd-analyze verify /tmp/chunkd.service
