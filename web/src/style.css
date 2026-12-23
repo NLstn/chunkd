@@ -104,3 +104,5 @@ select { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 1p
 .notice { background: #edf3e7; border-radius: 6px; padding: 14px; color: #285437; }
 @media (max-width: 900px) { .resource-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .resource-stats { grid-template-columns: 1fr; } .resource-stats .card { flex-direction: column; align-items: start; gap: 12px; } .server-info { grid-template-columns: 1fr; gap: 8px; } .server-info dd { margin-bottom: 12px; } .command-form { align-items: stretch; flex-direction: column; } }
+
+.detail-tabs { flex-wrap: wrap; }

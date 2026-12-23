@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import WorldFiles from './WorldFiles';
 import type { FormEvent } from 'react';
 import ServerAdmin from './ServerAdmin';
 import { api, ApiError } from './api';
@@ -110,7 +111,7 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
         <p>Rechecking only checks the server lock. It won’t stop or launch a process.</p>
         <button className="quiet" disabled={busy} onClick={() => void recheck()}>Recheck server lock</button>
       </div>}
-      <nav className="detail-tabs" aria-label="Server pages">{['overview', 'console', 'settings'].map(page => <a key={page} href={`#/servers/${id}/${page}`} aria-current={tab === page ? 'page' : undefined}>{page === 'console' ? 'Console & logs' : page[0].toUpperCase() + page.slice(1)}</a>)}</nav>
+      <nav className="detail-tabs" aria-label="Server pages">{['overview', 'console', 'settings', 'files', 'backups'].map(page => <a key={page} href={`#/servers/${id}/${page}`} aria-current={tab === page ? 'page' : undefined}>{page === 'console' ? 'Console & logs' : page[0].toUpperCase() + page.slice(1)}</a>)}</nav>
       {tab === 'overview' && <>
         <div className="stats resource-stats">
           <div className="card"><span>CPU usage</span><strong>{metric(details?.CPUPercent, '%')}</strong><small>100% equals one CPU core. First sample may be unavailable.</small></div>
@@ -128,6 +129,7 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
         <form className="command-form" onSubmit={event => void send(event)}><label>Console command<input value={command} onChange={e => setCommand(e.target.value)} maxLength={1024} required disabled={busy || server.State !== 'Running'} placeholder="e.g. say Hello, world!" /></label><button className="quiet" disabled={busy || server.State !== 'Running' || !command.trim()}>Send command</button></form>
         {server.State !== 'Running' && <p className="muted">Commands are available while the server is running.</p>}
       </div>}
+      {(tab === 'files' || tab === 'backups') && <WorldFiles id={id} state={server.State} backups={tab === 'backups'} />}
       {tab === 'settings' && <div className="card"><h2>Server settings</h2><p>Stop the server before editing. Saved changes apply on the next start.</p>
         {settingsError && <p role="alert" className="error">{settingsError} <button className="quiet" onClick={() => setSettingsAttempt(n => n + 1)}>Reload settings</button></p>}
         {!settings ? <p>{settingsError ? 'Settings are unavailable until installation completes.' : 'Loading settings…'}</p> : <form onSubmit={event => void save(event)}><fieldset className="settings-fields" disabled={busy || !editable}>

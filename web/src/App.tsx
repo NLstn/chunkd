@@ -12,7 +12,7 @@ export default function App() {
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
-  const detailRoute = /^#\/servers\/([1-9][0-9]*)(?:\/(overview|console|settings))?$/.exec(route);
+  const detailRoute = /^#\/servers\/([1-9][0-9]*)(?:\/(overview|console|settings|files|backups))?$/.exec(route);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [servers, setServers] = useState<Server[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
