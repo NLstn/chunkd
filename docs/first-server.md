@@ -129,3 +129,27 @@ remove that archive from the host. A restart restores a staged removal if the
 database row still exists, preventing an interrupted removal from stranding a
 registered world. Linux directory locks must be available to edit or unregister
 a server with an existing directory.
+
+## Files and manual world backups
+
+With the server **Stopped**, the Files tab can browse directories, create folders,
+upload/download files (64 MiB per file, 256 KiB chunks), rename regular files, explicitly confirm permanent file removal, and edit UTF-8 text up to
+1 MiB. The managed server.jar, eula.txt and server.properties may be downloaded but
+not modified through the raw file manager. New uploads never implicitly replace
+existing files; rename does not replace existing targets, and the editor refuses to overwrite a file modified since opening. Create a backup before permanent removal.
+
+The Backups tab creates a ZIP of world/plugin files while stopped, using a tracked
+job. Archives are limited to 256 MiB compressed, 2 GiB unpacked and 100,000 entries.
+Download works in bounded chunks. Backup artifacts live under
+`data/servers/.backups/<ID>/`, outside the server's own directory. Managed
+installation and host settings are intentionally not rolled back; the verified
+server JAR, EULA and current server.properties are preserved. Filesystem operations
+require Linux. Links and special files are not included; a backup encountering
+them fails rather than silently skipping world data.
+
+Restore requires confirmation and stages a complete validated world tree before
+atomically swapping it on Linux. The displaced tree remains under
+`data/servers/.restore-<ID>-*` for offline operator recovery; inspect and remove it
+manually only once you have independently validated the restored world. Keep
+sufficient free disk for staging and retained worlds. Backups are local; download
+a copy to independent storage for actual host-loss protection. Backup files are retained outside the server directory even when a server record is removed; download wanted archives before removing that server, since the deleted record is no longer accessible from its admin page.

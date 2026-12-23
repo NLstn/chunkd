@@ -24,7 +24,7 @@ proxy trust boundary. A proxy can add stricter rate limits before public access.
 
 Every write requires an exact configured Origin and `X-Chunkd-Request: 1` header.
 No CORS access is enabled. Login, setup and logout use the same protection.
-The request body is limited to 16 KiB; the HTTP server uses bounded header,
+The request body is limited to 16 KiB, except the exact authenticated UploadWorld action (384 KiB for 256 KiB binary chunks encoded in JSON); the HTTP server uses bounded header,
 read, write and idle timeouts. Batch is disabled in M1 so nested requests cannot
 skip session or mutation checks. API replies use no-store and nosniff headers.
 
@@ -93,3 +93,5 @@ file descriptors. Use a direct Java executable, not a wrapper that closes
 descriptors. Locks coordinate Chunkd launches; they cannot prevent another
 operator from manually starting Java outside Chunkd. Unknown ownership blocks
 launch; see [recovery instructions](first-server.md#after-a-daemon-crash).
+
+World file mutations and backup/restore require a stopped server and Linux directory locking. File paths are relative to an open os.Root; symlinks, non-regular files and hard-linked files are refused. World archives are staged with limits and restored using atomic Linux directory exchange. Managed server files remain current; this is not a full host backup. Files and backups remain private to the administrator.

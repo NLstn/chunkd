@@ -110,6 +110,10 @@ func New(db *gorm.DB, cfg config.Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
+	if err := a.registerWorldFiles(); err != nil {
+		_ = manager.Close()
+		return nil, err
+	}
 	if err := a.registerMinecraft(); err != nil {
 		_ = manager.Close()
 		return nil, err
@@ -155,7 +159,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// Only registered operations are writable. Batch is deliberately deferred
 		// so no nested request can bypass authentication or mutation policy.
-		if r.Method != "POST" || (path != "/odata/Setup" && path != "/odata/Login" && path != "/odata/Logout" && path != "/odata/CreateServer" && !lifecyclePath.MatchString(path)) {
+		if r.Method != "POST" || (path != "/odata/Setup" && path != "/odata/Login" && path != "/odata/Logout" && path != "/odata/CreateServer" && !lifecyclePath.MatchString(path) && !worldActionPath.MatchString(path)) {
 			fail(w, 405, "MethodNotAllowed", "Use a registered OData action")
 			return
 		}
@@ -167,7 +171,11 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	limit := int64(16 << 10)
+	if r.Method == "POST" && worldUploadPath.MatchString(path) {
+		limit = 384 << 10
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	a.service.ServeHTTP(w, r)
 }
 
