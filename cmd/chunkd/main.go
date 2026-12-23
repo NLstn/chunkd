@@ -17,6 +17,7 @@ import (
 	"github.com/NLstn/chunkd/internal/api"
 	"github.com/NLstn/chunkd/internal/config"
 	"github.com/NLstn/chunkd/internal/storage"
+	"github.com/NLstn/chunkd/web"
 )
 
 func main() {
@@ -66,7 +67,7 @@ func run() error {
 			}
 		}
 	}()
-	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	srv := &http.Server{Addr: cfg.Listen, Handler: web.WithUI(handler), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	shutdownDone := make(chan struct{})

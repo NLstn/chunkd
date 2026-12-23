@@ -43,11 +43,13 @@ target. Do not use a world-accessible parent or a symlink for the data directory
 Database contents, WAL files and backups are sensitive.
 
 Secure mode expects HTTPS at a reverse proxy, with the backend bound to loopback.
-Serve `web/dist` on the same browser origin, proxy `/odata` unchanged, preserve
-the browser Origin header, and set `CHUNKD_ORIGIN` to that exact HTTPS origin.
+Proxy all requests to the release daemon (the embedded UI and `/odata`),
+preserve the browser Origin header, and set `CHUNKD_ORIGIN` to that exact
+HTTPS origin. The UI serves public static assets; all protected OData routes
+continue to enforce sessions and CSRF independently.
 Plain HTTP development requires explicit `CHUNKD_DEV=true`, a loopback HTTP
 origin and a loopback listener. Vite is a development server, not a deployment
-server. Single-binary hosting/systemd packaging remains C-19.
+server.
 
 ## Recovery and limitations
 
