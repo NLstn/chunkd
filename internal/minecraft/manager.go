@@ -25,6 +25,7 @@ var ErrNotFound = errors.New("server not found")
 
 type Downloads interface {
 	Versions(context.Context) ([]installer.Version, error)
+	AvailableVersions(context.Context, string) ([]installer.Version, error)
 	Resolve(context.Context, string, string) (installer.Artifact, error)
 	Download(context.Context, installer.Artifact, string) error
 }
@@ -82,6 +83,13 @@ func New(db *gorm.DB, dataDir string) (*Manager, error) {
 
 func (m *Manager) Versions(ctx context.Context) ([]installer.Version, error) {
 	return m.Downloads.Versions(ctx)
+}
+
+func (m *Manager) AvailableVersions(ctx context.Context, software string) ([]installer.Version, error) {
+	if software != "vanilla" && software != "paper" {
+		return nil, ErrInvalid
+	}
+	return m.Downloads.AvailableVersions(ctx, software)
 }
 
 func (m *Manager) Create(ctx context.Context, input CreateInput) (domain.Job, error) {
@@ -179,7 +187,7 @@ func (m *Manager) enqueueLocked(s domain.Server, kind string, work func(context.
 		defer cancel()
 		err := m.db.Model(&domain.Job{}).Where("id = ?", job.ID).Update("state", "Running").Error
 		if err == nil {
-			err = work(ctx)
+			err = work(context.WithValue(ctx, installJobKey{}, job.ID))
 		}
 		state, message := "Succeeded", ""
 		if err != nil {
@@ -194,6 +202,13 @@ func (m *Manager) enqueueLocked(s domain.Server, kind string, work func(context.
 	return job, nil
 }
 
+type installJobKey struct{}
+
+func (m *Manager) installProgress(ctx context.Context, message string) {
+	if id, ok := ctx.Value(installJobKey{}).(uint); ok {
+		_ = m.db.Model(&domain.Job{}).Where("id = ?", id).Update("message", message).Error
+	}
+}
 func (m *Manager) install(ctx context.Context, s domain.Server) (result error) {
 	defer func() {
 		if result != nil {
@@ -203,6 +218,7 @@ func (m *Manager) install(ctx context.Context, s domain.Server) (result error) {
 	if err := m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Installing", "last_error": ""}).Error; err != nil {
 		return err
 	}
+	m.installProgress(ctx, "Resolving release metadata")
 	a, err := m.Downloads.Resolve(ctx, s.Software, s.Version)
 	if err != nil {
 		return err
@@ -215,9 +231,11 @@ func (m *Manager) install(ctx context.Context, s domain.Server) (result error) {
 		return err
 	}
 	defer os.RemoveAll(staging)
+	m.installProgress(ctx, "Downloading and verifying server artifact")
 	if err := m.Downloads.Download(ctx, a, staging); err != nil {
 		return err
 	}
+	m.installProgress(ctx, "Preparing server files")
 	if err := os.WriteFile(filepath.Join(staging, "eula.txt"), []byte("# Explicitly accepted by the local administrator in Chunkd\neula=true\n"), 0600); err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,7 +27,8 @@ const userAgent = "chunkd/0.1.0 (https://github.com/NLstn/chunkd)"
 const maxArtifact = 512 << 20
 
 type Version struct {
-	ID string `json:"ID"`
+	ID           string `json:"ID"`
+	RequiredJava int64  `json:"RequiredJava"`
 }
 type Artifact struct {
 	URL          string
@@ -35,13 +38,14 @@ type Artifact struct {
 	Build        int64
 	RequiredJava int64
 }
+type manifestVersion struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	URL  string `json:"url"`
+	SHA1 string `json:"sha1"`
+}
 type manifest struct {
-	Versions []struct {
-		ID   string `json:"id"`
-		Type string `json:"type"`
-		URL  string `json:"url"`
-		SHA1 string `json:"sha1"`
-	} `json:"versions"`
+	Versions []manifestVersion `json:"versions"`
 }
 type versionDetail struct {
 	JavaVersion struct {
@@ -68,10 +72,13 @@ type paperBuild struct {
 }
 
 type Installer struct {
-	client      *http.Client
-	manifestURL string
-	paperURL    string
-	trusted     func(string) bool
+	client        *http.Client
+	manifestURL   string
+	paperURL      string
+	trusted       func(string) bool
+	catalogMu     sync.Mutex
+	catalog       map[string]catalogEntry
+	catalogFlight map[string]chan struct{}
 }
 
 func New() *Installer {
@@ -114,7 +121,8 @@ func (i *Installer) Versions(ctx context.Context) ([]Version, error) {
 	versions := []Version{}
 	for _, v := range m.Versions {
 		if _, err := MinimumJava(v.ID); err == nil && v.Type == "release" {
-			versions = append(versions, Version{ID: v.ID})
+			minimum, _ := MinimumJava(v.ID)
+			versions = append(versions, Version{ID: v.ID, RequiredJava: minimum})
 			if len(versions) == 50 {
 				break
 			}
@@ -135,35 +143,37 @@ func (i *Installer) Resolve(ctx context.Context, software, version string) (Arti
 	if err := i.getJSON(ctx, i.manifestURL, &m); err != nil {
 		return Artifact{}, err
 	}
-	var detail versionDetail
-	found := false
 	for _, v := range m.Versions {
 		if v.ID == version && v.Type == "release" {
-			b, err := i.bytes(ctx, v.URL, 4<<20)
-			if err != nil {
-				return Artifact{}, err
-			}
-			if err := verifyBytes(b, "sha1", v.SHA1); err != nil {
-				return Artifact{}, fmt.Errorf("version metadata: %w", err)
-			}
-			if err := json.Unmarshal(b, &detail); err != nil {
-				return Artifact{}, err
-			}
-			found = true
-			break
+			return i.resolveVersion(ctx, software, v, minimum)
 		}
 	}
-	if !found {
-		return Artifact{}, fmt.Errorf("Minecraft release not found")
+	return Artifact{}, fmt.Errorf("Minecraft release not found")
+}
+func (i *Installer) resolveVersion(ctx context.Context, software string, v manifestVersion, minimum int64) (Artifact, error) {
+	var detail versionDetail
+	b, err := i.bytes(ctx, v.URL, 4<<20)
+	if err != nil {
+		return Artifact{}, err
 	}
+	if err := verifyBytes(b, "sha1", v.SHA1); err != nil {
+		return Artifact{}, fmt.Errorf("version metadata: %w", err)
+	}
+	if err := json.Unmarshal(b, &detail); err != nil {
+		return Artifact{}, err
+	}
+
 	required := max(minimum, detail.JavaVersion.Major)
 	if software == "vanilla" {
 		s := detail.Downloads.Server
 		a := Artifact{URL: s.URL, Hash: s.SHA1, Algorithm: "sha1", Size: s.Size, RequiredJava: required}
-		return a, i.validate(a)
+		if err := i.validate(a); err != nil {
+			return Artifact{}, fmt.Errorf("%w: %v", errUnavailable, err)
+		}
+		return a, nil
 	}
 	var builds []paperBuild
-	if err := i.getJSON(ctx, i.paperURL+url.PathEscape(version)+"/builds", &builds); err != nil {
+	if err := i.getJSON(ctx, i.paperURL+url.PathEscape(v.ID)+"/builds", &builds); err != nil {
 		return Artifact{}, err
 	}
 	var selected Artifact
@@ -175,10 +185,13 @@ func (i *Installer) Resolve(ctx context.Context, software, version string) (Arti
 		if !ok {
 			continue
 		}
-		selected = Artifact{URL: d.URL, Hash: d.Checksums.SHA256, Algorithm: "sha256", Size: d.Size, Build: b.ID, RequiredJava: required}
+		candidate := Artifact{URL: d.URL, Hash: d.Checksums.SHA256, Algorithm: "sha256", Size: d.Size, Build: b.ID, RequiredJava: required}
+		if i.validate(candidate) == nil {
+			selected = candidate
+		}
 	}
 	if selected.Build == 0 {
-		return Artifact{}, fmt.Errorf("no stable Paper build is available for %s", version)
+		return Artifact{}, fmt.Errorf("%w: no stable Paper build is available for %s", errUnavailable, v.ID)
 	}
 	return selected, i.validate(selected)
 }
@@ -324,4 +337,119 @@ func trustedURL(raw string) bool {
 		return true
 	}
 	return false
+}
+
+var errUnavailable = errors.New("release artifact unavailable")
+
+type catalogEntry struct {
+	versions []Version
+	expires  time.Time
+}
+
+// AvailableVersions verifies actual server artifacts and exact Mojang Java
+// requirements before advertising a release. Successful provider catalogues
+// are cached briefly; installation always resolves metadata afresh.
+func (i *Installer) AvailableVersions(ctx context.Context, software string) ([]Version, error) {
+	if software != "vanilla" && software != "paper" {
+		return nil, fmt.Errorf("unsupported software")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	for {
+		i.catalogMu.Lock()
+		if c, ok := i.catalog[software]; ok && time.Now().Before(c.expires) {
+			i.catalogMu.Unlock()
+			return append([]Version{}, c.versions...), nil
+		}
+		if active := i.catalogFlight[software]; active != nil {
+			i.catalogMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-active:
+				continue
+			}
+		}
+		if i.catalogFlight == nil {
+			i.catalogFlight = map[string]chan struct{}{}
+		}
+		active := make(chan struct{})
+		i.catalogFlight[software] = active
+		i.catalogMu.Unlock()
+		versions, err := i.loadCatalogue(ctx, software)
+		i.catalogMu.Lock()
+		if err == nil {
+			if i.catalog == nil {
+				i.catalog = map[string]catalogEntry{}
+			}
+			i.catalog[software] = catalogEntry{versions: versions, expires: time.Now().Add(5 * time.Minute)}
+		}
+		delete(i.catalogFlight, software)
+		close(active)
+		i.catalogMu.Unlock()
+		return append([]Version{}, versions...), err
+	}
+}
+func (i *Installer) loadCatalogue(ctx context.Context, software string) ([]Version, error) {
+	var m manifest
+	if err := i.getJSON(ctx, i.manifestURL, &m); err != nil {
+		return nil, err
+	}
+	supported := map[string]bool{}
+	if software == "paper" {
+		var project struct {
+			Versions map[string][]string `json:"versions"`
+		}
+		if err := i.getJSON(ctx, strings.TrimSuffix(i.paperURL, "/versions/"), &project); err != nil {
+			return nil, err
+		}
+		for _, group := range project.Versions {
+			for _, version := range group {
+				supported[version] = true
+			}
+		}
+	}
+	candidates := []manifestVersion{}
+	for _, v := range m.Versions {
+		if _, err := MinimumJava(v.ID); err != nil || v.Type != "release" || (software == "paper" && !supported[v.ID]) {
+			continue
+		}
+		candidates = append(candidates, v)
+		if len(candidates) == 50 {
+			break
+		}
+	}
+	result := make([]Version, len(candidates))
+	errs := make([]error, len(candidates))
+	var wg sync.WaitGroup
+	// Keep bounded parallelism and the manifest's release order.
+	for worker := 0; worker < min(6, len(candidates)); worker++ {
+		worker := worker
+		wg.Go(func() {
+			for n := worker; n < len(candidates); n += 6 {
+				v := candidates[n]
+				minimum, _ := MinimumJava(v.ID)
+				a, err := i.resolveVersion(ctx, software, v, minimum)
+				if errors.Is(err, errUnavailable) {
+					continue
+				}
+				if err != nil {
+					errs[n] = err
+					continue
+				}
+				result[n] = Version{ID: v.ID, RequiredJava: a.RequiredJava}
+			}
+		})
+	}
+	wg.Wait()
+	versions := []Version{}
+	for n, v := range result {
+		if errs[n] != nil {
+			return nil, errs[n]
+		}
+		if v.ID != "" {
+			versions = append(versions, v)
+		}
+	}
+	return versions, nil
 }

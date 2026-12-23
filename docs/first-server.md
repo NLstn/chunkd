@@ -22,13 +22,16 @@ and the [official Minecraft server page](https://www.minecraft.net/en-us/downloa
 1. Start Chunkd and sign in as the local administrator.
 2. Choose **Create server**, enter a name, choose Vanilla or Paper, a release
    version and detected Java runtime, maximum memory and an unprivileged port.
+   Changing software refreshes its verified release list, including stable Paper
+   builds only. The compatible Java runtime is preselected using official release
+   metadata; select another compatible runtime if desired.
    The form suggests the first unassigned port in the displayed list starting
    at 25565; Chunkd rejects ports assigned to another
    server record. Check external processes/firewall configuration separately.
 3. Read the linked Minecraft EULA. Check acceptance only if you agree, then
    choose **Install server**. This queues an asynchronous job; it does not start
    Java or automatically accept terms on your behalf.
-4. Follow the server’s status and open its details page. Installation validates metadata, downloads/verifies a JAR
+4. Follow the server’s status and Recent operations (including stage and outcome), and open its details page. Installation validates metadata, downloads/verifies a JAR
    into a private staging directory, writes eula.txt and server.properties, and
    promotes the directory to `data/servers/<ID>/`. A completed install is Stopped.
 5. Choose **Start**. The Start job reports process launch; the server changes

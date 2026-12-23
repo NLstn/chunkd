@@ -226,3 +226,7 @@ func TestProvisionAndControlNativeServer(t *testing.T) {
 		t.Fatal("launched while process ownership was ambiguous")
 	}
 }
+
+func (fixtureDownloads) AvailableVersions(context.Context, string) ([]installer.Version, error) {
+	return []installer.Version{{ID: "1.21.11", RequiredJava: 21}}, nil
+}
