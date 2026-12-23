@@ -39,19 +39,22 @@ type CreateInput struct {
 	EULAAccepted bool
 }
 type Manager struct {
-	db        *gorm.DB
-	root      string
-	Downloads Downloads
-	Processes *supervisor.Supervisor
-	mu        sync.Mutex
-	busy      map[uint]bool
-	closed    bool
-	wg        sync.WaitGroup
-	ctx       context.Context
-	cancel    context.CancelFunc
+	db            *gorm.DB
+	root          string
+	backupOptions BackupOptions
+	backupReads   map[backupReadKey]time.Time
+	backupCancels map[uint]context.CancelFunc
+	Downloads     Downloads
+	Processes     *supervisor.Supervisor
+	mu            sync.Mutex
+	busy          map[uint]bool
+	closed        bool
+	wg            sync.WaitGroup
+	ctx           context.Context
+	cancel        context.CancelFunc
 }
 
-func New(db *gorm.DB, dataDir string) (*Manager, error) {
+func New(db *gorm.DB, dataDir string, options ...BackupOptions) (*Manager, error) {
 	root, err := filepath.Abs(filepath.Join(dataDir, "servers"))
 	if err != nil {
 		return nil, err
@@ -63,8 +66,15 @@ func New(db *gorm.DB, dataDir string) (*Manager, error) {
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("server root must be a real directory")
 	}
+	bo := BackupOptions{}
+	if len(options) > 0 {
+		bo = options[0]
+	}
+	if err := bo.configure(root); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{db: db, root: root, Downloads: installer.New(), Processes: supervisor.New(), busy: map[uint]bool{}, ctx: ctx, cancel: cancel}
+	m := &Manager{db: db, root: root, backupOptions: bo, backupReads: map[backupReadKey]time.Time{}, backupCancels: map[uint]context.CancelFunc{}, Downloads: installer.New(), Processes: supervisor.New(), busy: map[uint]bool{}, ctx: ctx, cancel: cancel}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := m.recoverRemovals(tx); err != nil {
 			return err
@@ -183,10 +193,17 @@ func (m *Manager) enqueueLocked(s domain.Server, kind string, work func(context.
 	}
 	m.busy[s.ID] = true
 	m.wg.Add(1)
+	timeout := 8 * time.Minute
+	if kind == "Backup" || kind == "Restore" {
+		timeout = 24 * time.Hour
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, timeout)
+	if kind == "Backup" || kind == "Restore" {
+		m.backupCancels[job.ID] = cancel
+	}
 	go func() {
 		defer m.wg.Done()
-		defer func() { m.mu.Lock(); delete(m.busy, s.ID); m.mu.Unlock() }()
-		ctx, cancel := context.WithTimeout(m.ctx, 8*time.Minute)
+		defer func() { m.mu.Lock(); delete(m.busy, s.ID); delete(m.backupCancels, job.ID); m.mu.Unlock() }()
 		defer cancel()
 		err := m.db.Model(&domain.Job{}).Where("id = ?", job.ID).Update("state", "Running").Error
 		if err == nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/NLstn/chunkd/internal/domain"
+	"github.com/NLstn/chunkd/internal/minecraft"
 )
 
 func TestWorldFilesAndBackupAdminWorkflow(t *testing.T) {
@@ -135,6 +136,11 @@ func TestWorldFilesAndBackupAdminWorkflow(t *testing.T) {
 	if err := json.Unmarshal(call("ListBackups", map[string]any{}, 200), &archives); err != nil || len(archives.Value) != 1 || archives.Value[0].Size == 0 {
 		t.Fatalf("backups: %+v %v", archives, err)
 	}
+	var settings struct{ Value minecraft.BackupSettings }
+	if err := json.Unmarshal(call("BackupSettings", map[string]any{}, 200), &settings); err != nil || settings.Value.UsedBytes != archives.Value[0].Size {
+		t.Fatalf("backup settings: %+v %v", settings, err)
+	}
+	call("SetBackupQuota", map[string]any{"Bytes": archives.Value[0].Size * 2}, 204)
 	name := archives.Value[0].Name
 	call("ReadBackup", map[string]any{"Name": name, "Offset": 0}, 200)
 	// Restart the application against its existing persisted state.
@@ -147,6 +153,9 @@ func TestWorldFilesAndBackupAdminWorkflow(t *testing.T) {
 	}
 	a = h.(*app)
 	defer a.Close()
+	if err := json.Unmarshal(call("BackupSettings", map[string]any{}, 200), &settings); err != nil || settings.Value.QuotaBytes != archives.Value[0].Size*2 {
+		t.Fatalf("persisted quota: %+v %v", settings, err)
+	}
 	call("ReadBackup", map[string]any{"Name": name, "Offset": 0}, 200)
 	upload([]byte("new file content"), true)
 	call("RestoreBackup", map[string]any{"Name": name, "Confirm": "wrong"}, 400)

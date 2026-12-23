@@ -1,0 +1,20 @@
+name: Large backup
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  large-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHUNKD_TEST_LARGE_BACKUP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -count=1 -run '^TestMultiGiBBackupRestore$' -timeout 10m ./internal/minecraft

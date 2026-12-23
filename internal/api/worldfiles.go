@@ -11,7 +11,7 @@ import (
 	odata "github.com/nlstn/go-odata"
 )
 
-var worldActionPath = regexp.MustCompile(`^/odata/Servers\([1-9][0-9]*\)/(?:Chunkd\.)?(ListWorld|ReadWorld|MakeWorldDir|UploadWorld|RenameWorld|RemoveWorld|ListBackups|ReadBackup|CreateBackup|RestoreBackup)$`)
+var worldActionPath = regexp.MustCompile(`^/odata/Servers\([1-9][0-9]*\)/(?:Chunkd\.)?(ListWorld|ReadWorld|MakeWorldDir|UploadWorld|RenameWorld|RemoveWorld|CancelBackupJob|BackupSettings|SetBackupQuota|ListBackups|ReadBackupTransfer|ReadBackup|CreateBackup|RestoreBackup)$`)
 var worldUploadPath = regexp.MustCompile(`^/odata/Servers\([1-9][0-9]*\)/(?:Chunkd\.)?UploadWorld$`)
 
 func strParam(name string) odata.ParameterDefinition {
@@ -56,8 +56,22 @@ func (a *app) registerWorldFiles() error {
 		{Name: "RemoveWorld", Parameters: []odata.ParameterDefinition{strParam("Path"), strParam("Confirm")}, Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
 			return worldResult(w, a.minecraft.RemoveWorld(e.(*domain.Server).ID, p["Path"].(string), p["Confirm"].(string)))
 		}},
+		{Name: "CancelBackupJob", Parameters: []odata.ParameterDefinition{numParam("JobID")}, Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
+			return worldResult(w, a.minecraft.CancelBackupJob(e.(*domain.Server).ID, p["JobID"].(int64)))
+		}},
+		{Name: "BackupSettings", ReturnType: reflect.TypeOf(minecraft.BackupSettings{}), Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
+			v, err := a.minecraft.BackupSettings(e.(*domain.Server).ID)
+			return worldJSON(w, v, err)
+		}},
+		{Name: "SetBackupQuota", Parameters: []odata.ParameterDefinition{numParam("Bytes")}, Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
+			return worldResult(w, a.minecraft.SetBackupQuota(e.(*domain.Server).ID, p["Bytes"].(int64)))
+		}},
 		{Name: "ListBackups", ReturnType: reflect.TypeOf([]minecraft.WorldBackup{}), Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
 			v, err := a.minecraft.ListBackups(e.(*domain.Server).ID)
+			return worldJSON(w, v, err)
+		}},
+		{Name: "ReadBackupTransfer", Parameters: []odata.ParameterDefinition{strParam("Name"), numParam("Offset"), strParam("TransferID")}, ReturnType: reflect.TypeOf(minecraft.WorldChunk{}), Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {
+			v, err := a.minecraft.ReadBackup(e.(*domain.Server).ID, p["Name"].(string), p["Offset"].(int64), p["TransferID"].(string))
 			return worldJSON(w, v, err)
 		}},
 		{Name: "ReadBackup", Parameters: []odata.ParameterDefinition{strParam("Name"), numParam("Offset")}, ReturnType: reflect.TypeOf(minecraft.WorldChunk{}), Handler: func(w http.ResponseWriter, r *http.Request, e any, p map[string]any) error {

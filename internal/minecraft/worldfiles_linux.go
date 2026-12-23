@@ -36,3 +36,24 @@ func renameWorldNoReplace(root *os.Root, old, new string) error {
 	}
 	return err
 }
+
+func freeBackupBytes(root *os.Root) (int64, error) {
+	f, err := root.Open(".")
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	var stats unix.Statfs_t
+	if err := unix.Fstatfs(int(f.Fd()), &stats); err != nil {
+		return 0, err
+	}
+	free := uint64(stats.Bavail) * uint64(stats.Bsize)
+	const reserve = 16 << 20
+	if free <= reserve {
+		return 0, nil
+	}
+	if free > 1<<50 {
+		return 1 << 50, nil
+	}
+	return int64(free - reserve), nil
+}

@@ -67,7 +67,7 @@ func New(db *gorm.DB, cfg config.Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	manager, err := minecraft.New(db, cfg.DataDir)
+	manager, err := minecraft.New(db, cfg.DataDir, minecraft.BackupOptions{Root: cfg.BackupRoot, ArchiveLimit: cfg.BackupArchiveLimit, ExpandedLimit: cfg.BackupExpandedLimit})
 	if err != nil {
 		return nil, err
 	}

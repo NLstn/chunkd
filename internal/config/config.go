@@ -5,13 +5,17 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 )
 
 type Config struct {
-	Listen        string
-	DataDir       string
-	Origin        string
-	SecureCookies bool
+	Listen              string
+	DataDir             string
+	Origin              string
+	SecureCookies       bool
+	BackupRoot          string
+	BackupArchiveLimit  int64
+	BackupExpandedLimit int64
 }
 
 func Load() (Config, error) {
@@ -39,6 +43,21 @@ func Load() (Config, error) {
 		}
 	default:
 		return c, fmt.Errorf("CHUNKD_DEV must be true or false")
+	}
+	c.BackupRoot = os.Getenv("CHUNKD_BACKUP_DIR")
+	for _, limit := range []struct {
+		key      string
+		value    *int64
+		fallback int64
+	}{
+		{"CHUNKD_BACKUP_ARCHIVE_BYTES", &c.BackupArchiveLimit, 64 << 30},
+		{"CHUNKD_BACKUP_EXPANDED_BYTES", &c.BackupExpandedLimit, 256 << 30},
+	} {
+		n, err := strconv.ParseInt(env(limit.key, strconv.FormatInt(limit.fallback, 10)), 10, 64)
+		if err != nil || n <= 0 || n > 1<<50 {
+			return c, fmt.Errorf("%s must be between 1 and 2^50 bytes", limit.key)
+		}
+		*limit.value = n
 	}
 	return c, nil
 }

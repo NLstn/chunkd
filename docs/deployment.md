@@ -139,3 +139,47 @@ Check for an occupied port 8080, a mismatched HTTPS origin, Java not available
 to the service account, or an inaccessible data directory. Configuration must
 remain root-owned and private. Use a direct Java executable as described in
 [security](security.md).
+
+## World backup storage
+
+By default Chunkd stores archives under `CHUNKD_DATA_DIR/servers/.backups/<server-id>`.
+To use a separate disk, mount it first, create a dedicated private directory owned by
+the Chunkd service account, and create its empty marker file `.chunkd-backup-root`.
+Set `CHUNKD_BACKUP_DIR` to that existing absolute directory in the environment file.
+For a systemd deployment add a service drop-in containing
+`[Service]` and `ReadWritePaths=/your/dedicated/backup-directory` on separate lines;
+do not weaken the rest of the sandbox. Configure the mount to be available before
+the service starts (e.g. `RequiresMountsFor=/your/dedicated/backup-directory` in
+the unit's `[Unit]` section). The marker must exist on the mounted filesystem,
+not the underlying mount point. An unavailable marked directory produces an error
+rather than falling back to another disk.
+
+Changing paths is an offline migration: stop Chunkd, copy the existing per-server
+directories into the new marked root preserving names and permissions, verify
+archives, change the environment and systemd configuration, then restart and
+verify the backup list before removing any old copy. The path is displayed in
+the server's Backups panel. Don't point multiple services at the same backup root.
+
+The default archive limit is 64 GiB and the expanded archive limit is 256 GiB
+(`CHUNKD_BACKUP_ARCHIVE_BYTES`, `CHUNKD_BACKUP_EXPANDED_BYTES`, positive byte counts).
+Chunkd checks available disk space and retains a small reserve. Leave enough
+space for a new independent archive before old backups can be deleted, and for
+a full staged restore alongside the existing world. Archive validation checks
+entry counts, file paths and combined expanded size. A stopped server is required.
+
+Set a per-server quota in the Backups panel (0 means unlimited). Once a new
+archive has been written, synced and verified, oldest completed archives for
+that server are pruned. Each active browser transfer has its own lease. Incomplete downloads are protected for ten minutes after their latest chunk; a completed transfer releases its lease; a new archive that would exceed quota despite safe
+pruning is rejected before publication. Changing quota does not immediately
+delete any backup. A failed operation does not replace the current world or erase
+its previous recovery points. A retained displaced world is not part of this
+archive quota; inspect and remove it manually only when verified no longer needed.
+
+Backup and restore jobs are serialized across all servers to avoid disk-capacity overcommit by Chunkd. They have a 24-hour upper time bound and can be cancelled from
+the active operation panel. Cancellation is cooperative; once a complete restore
+has been atomically exchanged, the completed restore is retained. An abrupt daemon
+exit may leave an unpublished temporary archive, cleaned on the next backup, or a
+staging/recovery directory. Never automatically delete restore directories on
+restart because they may be the only retained pre-restore world. Large optional
+browser downloads use direct file saving on supporting browsers; otherwise
+downloads above 256 MiB are not offered (the actual backup stays on disk).
