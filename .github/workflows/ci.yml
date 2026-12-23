@@ -78,11 +78,16 @@ jobs:
           file release/chunkd-linux-*
       - name: Smoke-test actual amd64 release binary
         run: python3 scripts/smoke-release.py release/chunkd-linux-amd64
+      - name: Test release installer
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* || -e scripts/install.sh || -e scripts/test-install.sh ]]; then
+            bash -n scripts/install.sh
+            bash scripts/test-install.sh
+          fi
       - name: Assemble tagged release assets
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          bash -n install.sh
-          cp install.sh release/install.sh
+          cp scripts/install.sh release/install.sh
           cd release
           sha256sum chunkd-linux-amd64 chunkd-linux-arm64 install.sh > SHA256SUMS
           sha256sum -c SHA256SUMS
