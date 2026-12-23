@@ -66,6 +66,9 @@ func New(db *gorm.DB, dataDir string) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{db: db, root: root, Downloads: installer.New(), Processes: supervisor.New(), busy: map[uint]bool{}, ctx: ctx, cancel: cancel}
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := m.recoverRemovals(tx); err != nil {
+			return err
+		}
 		if err := m.recoverInterrupted(tx); err != nil {
 			return err
 		}
@@ -291,6 +294,9 @@ func (m *Manager) start(ctx context.Context, s domain.Server) error {
 	}
 	// Commit the lock identity before forking, including the window when the
 	// child exists but the Starting callback hasn't persisted its PID yet.
+	if err := m.materializePort(s); err != nil {
+		return err
+	}
 	if err := m.db.Model(&domain.Server{}).Where("id = ?", s.ID).Updates(map[string]any{"state": "Starting", "pid": 0, "launch_directory": identity, "last_error": ""}).Error; err != nil {
 		return err
 	}

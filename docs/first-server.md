@@ -107,3 +107,25 @@ Before deploying for players, perform this manual check on a disposable Linux ho
 3. Stay connected to Paper. Send `say Vanilla test` to Vanilla and verify
    that only its console receives it. Restart Vanilla, then stop it. Confirm
    Paper keeps the same PID and the client stays connected.
+
+## Editing or removing a server
+
+From Overview, stopped, crashed or failed servers can be renamed, assigned a
+different detected compatible Java executable, memory limit and unused port.
+Chunkd stores the assigned port in SQLite and writes it into server.properties
+before launching the next process (installation retry uses the updated values).
+Comments, line endings and unrelated properties are preserved; properties with
+escaped keys or line continuations require review on the host before launch.
+
+Remove server requires typing its current name. This unregisters the server
+and releases its port; an existing world directory is moved to
+`data/servers/.removed-<ID>/`. This intentionally preserves data and disk space
+is not reclaimed automatically. Backups and job history are kept. To inspect or
+recover a removed world, stop Chunkd, copy the retained directory to a separate
+safe location, and use the contents as a host-managed recovery copy; do not
+overwrite a live managed directory. After confirming no process uses the
+archive and verifying an independent backup, an operator may permanently
+remove that archive from the host. A restart restores a staged removal if the
+database row still exists, preventing an interrupted removal from stranding a
+registered world. Linux directory locks must be available to edit or unregister
+a server with an existing directory.

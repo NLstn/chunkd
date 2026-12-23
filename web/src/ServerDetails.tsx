@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import ServerAdmin from './ServerAdmin';
 import { api, ApiError } from './api';
 import type { Server, ServerDetailsData, ServerSettings } from './api';
 
@@ -119,6 +120,7 @@ export default function ServerDetails({ id, tab }: { id: number; tab: string }) 
         </div>
         <div className="card"><h2>Server information</h2><dl className="server-info"><dt>Software</dt><dd>{server.Software} {server.Version}{server.Build > 0 ? ` · build ${server.Build}` : ''}</dd><dt>Java runtime</dt><dd>{server.JavaPath}</dd><dt>Required Java</dt><dd>{server.RequiredJava} or newer</dd><dt>{server.State === 'Unknown' ? 'Last recorded PID (unverified)' : 'Process ID'}</dt><dd>{server.PID || (server.State === 'Unknown' ? 'Unknown' : 'Not running')}</dd><dt>Game port</dt><dd>{server.Port}</dd></dl><p className="muted">Metrics refresh every 2.5 seconds and are available only for processes managed by this daemon.</p>{server.State === 'Running' && <p className="join-hint">Join with your host’s IP or hostname and port {server.Port}. Use Minecraft {server.Version}.</p>}</div>
       </>}
+      {tab === 'overview' && <ServerAdmin server={server} disabled={busy} changed={async () => setServer(await api.server(id))} />}
       {tab === 'console' && <div className="card">
         <div className="panel-heading"><h2>Console & logs</h2><label className="checkbox"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Follow output</label></div>
         <p className="muted">Latest 64 KiB of process output. Logs refresh every 2.5 seconds and remain available after the process exits, until the next start or daemon restart.</p>

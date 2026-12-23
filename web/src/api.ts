@@ -1,3 +1,4 @@
+export interface HostConfig { Name: string; JavaPath: string; MemoryMB: number; Port: number }
 export interface ServerDetailsData { CPUPercent: number | null; MemoryMB: number | null; UptimeSeconds: number | null; Players: number | null; Logs: string; LogOffset: number; LogReset: boolean }
 export interface ServerSettings { MOTD: string; MaxPlayers: number; Difficulty: string; GameMode: string; ViewDistance: number; PVP: boolean; WhiteList: boolean }
 export interface SessionInfo { Authenticated: boolean; SetupRequired: boolean }
@@ -29,6 +30,8 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
+  updateHostConfig: (id: number, config: HostConfig) => request<void>(`Servers(${id})/Chunkd.UpdateHostConfig`, config),
+  removeServer: (id: number, confirmation: string) => request<void>(`Servers(${id})/Chunkd.RemoveServer`, { Confirmation: confirmation }),
   recheck: (id: number) => request<void>(`Servers(${id})/Chunkd.Recheck`, {}),
   server: (id: number) => request<Server>(`Servers(${id})`),
   details: async (id: number, after: number) => (await request<{ value: ServerDetailsData }>(`GetServerDetails(ServerID=${id},After=${after})`)).value,
