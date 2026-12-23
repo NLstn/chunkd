@@ -10,14 +10,25 @@ for p in /usr/local/bin/chunkd /usr/local/bin/chunkd.previous /etc/systemd/syste
     [[ ! -e $p && ! -L $p ]] || { echo "Unexpected pre-existing state: $p" >&2; exit 1; }
 done
 ! getent passwd chunkd >/dev/null || { echo 'Unexpected existing chunkd account' >&2; exit 1; }
+[[ $(ps -p 1 -o comm=) == systemd ]] || { echo 'Expected systemd PID 1 on hosted VM' >&2; exit 1; }
+# Hosted runner images may make /usr/local/bin writable by their tooling user.
+# The production installer correctly refuses this. Prepare only this directory
+# with standard root ownership and permissions on the ephemeral VM; restore it
+# during cleanup. Never weaken the installer ownership checks.
+original_owner=$(stat -c '%u:%g' /usr/local/bin)
+original_mode=$(stat -c '%a' /usr/local/bin)
 state=$(mktemp -d)
 cleanup() {
     local rc=$?
     if (( rc != 0 )); then systemctl status chunkd.service --no-pager || true; fi
     systemctl disable --now chunkd.service >/dev/null 2>&1 || true
+    chown "$original_owner" /usr/local/bin
+    chmod "$original_mode" /usr/local/bin
     rm -rf -- "$state"
 }
 trap cleanup EXIT
+chown root:root /usr/local/bin
+chmod 0755 /usr/local/bin
 install_local_release() (
     # Use the actual installer, redirect only release downloads to checked local
     # assets. All filesystem/account/service management is real on this VM.
