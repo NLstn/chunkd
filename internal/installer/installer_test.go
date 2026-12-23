@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,13 +30,13 @@ func fixtures(t *testing.T) (*Installer, []byte) {
 	builds := fmt.Sprintf(`[{"id":999,"channel":"EXPERIMENTAL","downloads":{}},{"id":10,"channel":"STABLE","downloads":{"server:default":{"url":"https://fixtures.invalid/server.jar","size":%d,"checksums":{"sha256":%q}}}}]`, len(jar), hex.EncodeToString(sha256sum[:]))
 	i := New()
 	i.manifestURL = "https://fixtures.invalid/manifest.json"
-	i.paperURL = "https://fixtures.invalid/paper/"
+	i.paperURL = "https://fixtures.invalid/paper/versions/"
 	i.trusted = func(u string) bool { return strings.HasPrefix(u, "https://fixtures.invalid/") }
 	i.client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("User-Agent") != userAgent {
 			t.Error("missing identified User-Agent")
 		}
-		body := map[string]string{"/manifest.json": manifest, "/version.json": detail, "/server.jar": string(jar), "/paper/1.21.11/builds": builds}[r.URL.Path]
+		body := map[string]string{"/manifest.json": manifest, "/version.json": detail, "/server.jar": string(jar), "/paper": `{"versions":{"1.21":["1.21.11"]}}`, "/paper/versions/1.21.11/builds": builds}[r.URL.Path]
 		if body == "" {
 			return nil, fmt.Errorf("unexpected fixture URL %s", r.URL)
 		}
@@ -118,5 +119,73 @@ func TestMetadataTamperingAndTrustBoundary(t *testing.T) {
 	}
 	if java, err := MinimumJava("26.1"); err != nil || java != 25 {
 		t.Fatal("new release Java floor incorrect")
+	}
+}
+
+func TestAvailableVersions(t *testing.T) {
+	i, _ := fixtures(t)
+	for _, software := range []string{"vanilla", "paper"} {
+		got, err := i.AvailableVersions(context.Background(), software)
+		if err != nil || len(got) != 1 || got[0].ID != "1.21.11" || got[0].RequiredJava != 21 {
+			t.Fatalf("%s: %v %v", software, got, err)
+		}
+	}
+	i.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("offline") })
+	if got, err := i.AvailableVersions(context.Background(), "paper"); err != nil || len(got) != 1 {
+		t.Fatalf("cached list: %v %v", got, err)
+	}
+}
+
+func TestProviderCatalogueFiltersUnpublishedBuilds(t *testing.T) {
+	i, _ := fixtures(t)
+	original := i.client.Transport
+	i.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/paper/versions/26.4.1/builds" {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[{"id":999,"channel":"EXPERIMENTAL","downloads":{}}]`)), Header: make(http.Header)}, nil
+		}
+		response, err := original.RoundTrip(r)
+		if err != nil {
+			return response, err
+		}
+		if r.URL.Path == "/manifest.json" {
+			b, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			var m manifest
+			if err := json.Unmarshal(b, &m); err != nil {
+				return nil, err
+			}
+			newer := m.Versions[0]
+			newer.ID = "26.4.1"
+			m.Versions = append([]manifestVersion{newer}, m.Versions...)
+			b, _ = json.Marshal(m)
+			response.Body = io.NopCloser(strings.NewReader(string(b)))
+		}
+		if r.URL.Path == "/paper" {
+			response.Body.Close()
+			response.Body = io.NopCloser(strings.NewReader(`{"versions":{"26.4":["26.4.1"],"1.21":["1.21.11"]}}`))
+		}
+		return response, nil
+	})
+	vanilla, err := i.AvailableVersions(context.Background(), "vanilla")
+	if err != nil || len(vanilla) != 2 || vanilla[0].ID != "26.4.1" || vanilla[0].RequiredJava != 25 {
+		t.Fatalf("vanilla=%v err=%v", vanilla, err)
+	}
+	paper, err := i.AvailableVersions(context.Background(), "paper")
+	if err != nil || len(paper) != 1 || paper[0].ID != "1.21.11" {
+		t.Fatalf("paper=%v err=%v", paper, err)
+	}
+}
+
+func TestCatalogueFailureNotCachedAsEmpty(t *testing.T) {
+	i, _ := fixtures(t)
+	original := i.client.Transport
+	i.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("offline") })
+	if _, err := i.AvailableVersions(context.Background(), "paper"); err == nil {
+		t.Fatal("failure returned as valid catalogue")
+	}
+	i.client.Transport = original
+	got, err := i.AvailableVersions(context.Background(), "paper")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("retry: %v %v", got, err)
 	}
 }

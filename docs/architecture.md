@@ -31,6 +31,7 @@
 | `/odata/Jobs` | GET | Session | Read-only durable job contract |
 | `/odata/GetJavaRuntimes()` | GET | Session | Trusted installed Java paths and versions |
 | `/odata/GetMinecraftVersions()` | GET | Session | Modern Minecraft release versions |
+| `/odata/GetAvailableVersions(Software='paper')` | GET | Session | Verified provider release catalogue and Java requirements |
 | `/odata/CreateServer` | POST | Session + explicit EULA consent | Queue verified installation |
 | `/odata/Servers(id)/Chunkd.Start` | POST | Session | Launch an owned native process |
 | `/odata/Servers(id)/Chunkd.Stop` | POST | Session | Graceful stop with a bounded fallback |

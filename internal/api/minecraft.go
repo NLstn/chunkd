@@ -28,6 +28,15 @@ func (a *app) registerMinecraft() error {
 	}}); err != nil {
 		return err
 	}
+	if err := a.service.RegisterFunction(odata.FunctionDefinition{Name: "GetAvailableVersions", ReturnType: reflect.TypeOf([]installer.Version{}), Parameters: []odata.ParameterDefinition{{Name: "Software", Type: reflect.TypeOf(""), Required: true}}, Handler: func(w http.ResponseWriter, r *http.Request, _ any, p map[string]any) (any, error) {
+		result, err := a.minecraft.AvailableVersions(r.Context(), p["Software"].(string))
+		if errors.Is(err, minecraft.ErrInvalid) {
+			return nil, odata.NewHookError(400, "Unsupported server software")
+		}
+		return result, err
+	}}); err != nil {
+		return err
+	}
 	parameters := []odata.ParameterDefinition{}
 	for _, name := range []string{"Name", "Software", "Version", "JavaPath"} {
 		parameters = append(parameters, odata.ParameterDefinition{Name: name, Type: reflect.TypeOf(""), Required: true})

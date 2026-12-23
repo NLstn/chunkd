@@ -58,7 +58,7 @@ func TestAuthenticatedProvisioningAndBoundLifecycleActions(t *testing.T) {
 	if w := request(a, "POST", "/odata/CreateServer", body, nil); w.Code != 401 {
 		t.Fatalf("anonymous provision permitted: %d", w.Code)
 	}
-	for _, path := range []string{"/odata/GetJavaRuntimes()", "/odata/GetMinecraftVersions()"} {
+	for _, path := range []string{"/odata/GetJavaRuntimes()", "/odata/GetMinecraftVersions()", "/odata/GetAvailableVersions(Software='paper')"} {
 		w := request(a, "GET", path, "", cookie)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
@@ -107,4 +107,8 @@ func TestAuthenticatedProvisioningAndBoundLifecycleActions(t *testing.T) {
 		}
 		waitJob(operation.ID)
 	}
+}
+
+func (apiDownloads) AvailableVersions(context.Context, string) ([]installer.Version, error) {
+	return []installer.Version{{ID: "1.21.11", RequiredJava: 21}}, nil
 }
