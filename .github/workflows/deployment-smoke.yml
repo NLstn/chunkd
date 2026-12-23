@@ -1,0 +1,39 @@
+name: Deployment smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
+      - name: Assemble two local release-shaped packages
+        run: |
+          set -euo pipefail
+          for build in initial upgrade; do
+            dir="$RUNNER_TEMP/chunkd-$build"
+            mkdir "$dir"
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags embedui -trimpath -ldflags="-buildid=deployment-smoke-$build" -o "$dir/chunkd-linux-amd64" ./cmd/chunkd
+            cp scripts/install.sh "$dir/install.sh"
+            (cd "$dir" && sha256sum chunkd-linux-amd64 install.sh > SHA256SUMS)
+          done
+          ! cmp -s "$RUNNER_TEMP/chunkd-initial/chunkd-linux-amd64" "$RUNNER_TEMP/chunkd-upgrade/chunkd-linux-amd64"
+      - name: Install and upgrade with real systemd on ephemeral runner
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,RUNNER_OS bash scripts/smoke-systemd.sh \
+            "$RUNNER_TEMP/chunkd-initial" "$RUNNER_TEMP/chunkd-upgrade" "$PWD/scripts/smoke-systemd.py"
